@@ -1,3 +1,15 @@
 language: java
-jdk:
-  - openjdk8
+# Upstream's `jdk: openjdk8` cannot run this build: Gradle must run on JDK 21 (prov has a
+# release-21 source set), as upstream's own ci/test.sh does. ci/seal-travis-test.sh
+# provisions Temurin 21 plus the BC_JDK8/11/17 test JDKs; JDK 8 stays a test leg via :prov:test8.
+dist: jammy
+install: true
+env:
+  jobs:
+    - SEAL_LEG=core-other
+    - SEAL_LEG=core-pqc
+    - SEAL_LEG=prov
+    - SEAL_LEG=prov-mrjar
+    - SEAL_LEG=util-pkix-pg
+script:
+  - bash ci/seal-travis-test.sh "$SEAL_LEG"

@@ -129,6 +129,8 @@ public class GOSTR3410_2012_256CmsSignVerifyDetached
 
                     params.addCertStore(certStoreBuilder.build());
                     params.setRevocationEnabled(false);
+                    // seal: signer cert expired 2025-02-07; validate as of 2024-06-01
+                    params.setDate(new java.util.Date(1717200000000L));
                     certPathBuilder.build(params);
                     result = true;
                 }

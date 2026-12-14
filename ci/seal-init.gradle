@@ -1,0 +1,51 @@
+// Seal CI init script, passed with --init-script so build.gradle stays as upstream wrote it.
+//  * errorprone, checkstyle and io.spring.nohttp are lint gates that never run the shipped
+//    code, so they are disabled. errorprone is turned off inside afterEvaluate, because the
+//    plugin creates its extension only after this script's top-level configureEach has run.
+//  * The JaCoCo agent and jacocoTestReport are disabled. The `test {}` blocks are finalizedBy
+//    jacocoTestReport, and the agent only slows the crypto suites down.
+//  * maxParallelForks is capped: core/prov/pkix ask for 8 forks with 1536m heaps each, which
+//    thrashes a CI VM.
+//  * Results are logged per test, and each Test task appends a SEAL TEST SUMMARY line plus
+//    one SEAL SKIPPED line per skipped test to build/seal-test-summary.txt.
+//    ci/seal-travis-test.sh prints that file as the last output of the job.
+
+def sealForks = Math.max(1, (int) (Runtime.runtime.availableProcessors() / 2))
+
+allprojects { proj ->
+    proj.afterEvaluate {
+        proj.tasks.withType(JavaCompile).configureEach { t ->
+            def ep = t.options.extensions.findByName('errorprone')
+            if (ep != null) { ep.enabled = false }
+        }
+        proj.tasks.withType(Test).configureEach { maxParallelForks = Math.min(maxParallelForks, sealForks) }
+    }
+
+    proj.tasks.withType(Checkstyle).configureEach { enabled = false }
+    proj.tasks.matching { it.name.toLowerCase().contains('nohttp') }.configureEach { enabled = false }
+    proj.tasks.matching { it.name.startsWith('jacoco') }.configureEach { enabled = false }
+
+    proj.tasks.withType(Test).configureEach { t ->
+        def jc = t.extensions.findByName('jacoco')
+        if (jc != null) { jc.enabled = false }
+        t.testLogging {
+            events 'passed', 'skipped', 'failed'
+            exceptionFormat 'full'
+        }
+        def summary = new File(proj.rootDir, 'build/seal-test-summary.txt')
+        t.afterTest { desc, result ->
+            if (result.resultType == TestResult.ResultType.SKIPPED) {
+                summary.parentFile.mkdirs()
+                summary << "SEAL SKIPPED [${t.path}] ${desc.className}.${desc.name}: skipped by the test itself (assumption/@Ignore)\n"
+            }
+        }
+        t.afterSuite { desc, result ->
+            if (desc.parent == null) {
+                def line = "SEAL TEST SUMMARY [${t.path}]: ${result.testCount} tests, ${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped (${result.resultType})"
+                println(line)
+                summary.parentFile.mkdirs()
+                summary << line + "\n"
+            }
+        }
+    }
+}
