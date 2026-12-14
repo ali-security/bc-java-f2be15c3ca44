@@ -183,6 +183,41 @@ public class SExprTest
         {
             isEquals(e.getMessage(), "invalid input stream at '\"'", e.getMessage());
         }
+
+        // a negative canonical-string length must be a clean IOException, not NegativeArraySizeException
+        try
+        {
+            SExpression.parse(new ByteArrayInputStream(Strings.toByteArray("(-5:")), 2);
+            fail("no exception");
+        }
+        catch (IOException e)
+        {
+            isEquals("invalid negative length in S-Expression", e.getMessage());
+        }
+
+        // a large declared canonical-string length over a truncated stream must fail with an
+        // EOFException rather than pre-allocating the declared size (github #2338)
+        try
+        {
+            SExpression.parse(new ByteArrayInputStream(Strings.toByteArray("(67108864:)")), 2);
+            fail("no exception");
+        }
+        catch (IOException e)
+        {
+            isEquals("premature end of stream", e.getMessage());
+        }
+
+        // exploit: the maximum declared length from a dozen input bytes - pre-allocating
+        // new byte[Integer.MAX_VALUE] fails with OutOfMemoryError before any data is read
+        try
+        {
+            SExpression.parse(new ByteArrayInputStream(Strings.toByteArray("(2147483647:abc)")), 2);
+            fail("no exception");
+        }
+        catch (IOException e)
+        {
+            isEquals("premature end of stream", e.getMessage());
+        }
     }
 
     public void performTest()
