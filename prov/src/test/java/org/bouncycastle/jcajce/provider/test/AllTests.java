@@ -33,6 +33,7 @@ public class AllTests
         suite.addTestSuite(CompositeSignaturesTest.class);
         suite.addTestSuite(BouncyCastleProviderTest.class);
         suite.addTestSuite(PQCSignatureTest.class);
+        suite.addTestSuite(CRLNestingDepthTest.class);
 
         return new BCTestSetup(suite);
     }
