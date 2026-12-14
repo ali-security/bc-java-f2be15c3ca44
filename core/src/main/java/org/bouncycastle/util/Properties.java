@@ -33,6 +33,16 @@ public class Properties
     public static final String X509_SGP22_NAME_CONSTRAINTS = "org.bouncycastle.x509.sgp22_name_constraints";
 
     /**
+     * If set to "true", the BC CertPath validator, X509RevocationChecker and both PKIXCertPathReviewer
+     * classes (and so SignedMailValidator, which uses the pkix one by default) will attempt to
+     * download CRLs over the network using URIs from each certificate's CRL Distribution Points
+     * extension when no PKIXCRLStore on the supplied PKIXParameters can satisfy the lookup.
+     * Default (unset / "false") preserves the legacy behaviour of relying entirely on caller-supplied
+     * CertStore / PKIXCRLStore registrations. Read via {@link #isOverrideSet(String)}.
+     */
+    public static final String X509_ENABLE_CRLDP = "org.bouncycastle.x509.enableCRLDP";
+
+    /**
      * Upper bound on the PBKDF2 iteration count honoured when deriving the integrity-MAC key of a
      * BCFKS keystore during load. The KDF runs on parameters taken from the (not-yet-verified)
      * keystore, so an unbounded iteration count is a pre-integrity CPU-exhaustion vector. Default
