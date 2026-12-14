@@ -15,6 +15,7 @@ import org.bouncycastle.asn1.pkcs.PBMAC1Params;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.jcajce.io.MacOutputStream;
+import org.bouncycastle.jce.PKCS12Util;
 import org.bouncycastle.jcajce.spec.PBKDF2KeySpec;
 import org.bouncycastle.jcajce.util.DefaultJcaJceHelper;
 import org.bouncycastle.jcajce.util.JcaJceHelper;
@@ -26,6 +27,7 @@ import org.bouncycastle.operator.MacAlgorithmIdentifierFinder;
 import org.bouncycastle.operator.MacCalculator;
 import org.bouncycastle.operator.OperatorCreationException;
 import org.bouncycastle.util.BigIntegers;
+import org.bouncycastle.util.Properties;
 
 /**
  * A builder for RFC 8018 PBE based MAC calculators.
@@ -186,7 +188,12 @@ public class JcePBMac1CalculatorBuilder
             {
                 salt = pbeParams.getSalt();
                 iterationCount = BigIntegers.intValueExact(pbeParams.getIterationCount());
-                keySize = BigIntegers.intValueExact(pbeParams.getKeyLength()) * 8;
+                int maxIT = Properties.asInteger(Properties.PBE_MAX_ITERATION_COUNT, 10000000);
+                if (iterationCount > maxIT)
+                {
+                    throw new OperatorCreationException("iteration count (" + iterationCount + ") greater than " + maxIT);
+                }
+                keySize = PKCS12Util.validateKeyLength(pbeParams.getKeyLength()) * 8;
             }
             
             SecretKeyFactory secFact = helper.createSecretKeyFactory("PBKDF2");

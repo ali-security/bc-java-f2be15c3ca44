@@ -2215,6 +2215,49 @@ public class PKCS12StoreTest
         }
     }
 
+    /*
+     * The PBKDF2 keyLength of a PBMAC1 MacData arrives in the not-yet-verified PFX beside the
+     * (already bounded) iteration count and sizes the MAC key derivation, so it has to be bounded
+     * before deriving as well; 268435456 also makes keyLength * 8 overflow to a negative bit count,
+     * which previously escaped as a NegativeArraySizeException. This version of the PKCS12 key store
+     * does not verify PBMAC1 MacData itself, so the bound is checked on the shared
+     * PKCS12Util.validateKeyLength() used by the PBMAC1 calculators and the PBES2 key wrapping.
+     */
+    private void testPBMac1KeyLengthBound()
+        throws Exception
+    {
+        BigInteger[] badLengths = new BigInteger[]{
+            BigInteger.valueOf(1025),
+            BigInteger.valueOf(268435456),
+            BigInteger.ZERO,
+            BigInteger.valueOf(-1),
+            null
+        };
+        String[] expectedMessages = new String[]{
+            "keyLength 1025 greater than 1024",
+            "keyLength 268435456 greater than 1024",
+            "keyLength must be positive",
+            "keyLength must be positive",
+            "keyLength must be positive"
+        };
+
+        for (int i = 0; i != badLengths.length; i++)
+        {
+            try
+            {
+                PKCS12Util.validateKeyLength(badLengths[i]);
+                fail("PBMAC1 keyLength " + badLengths[i] + " not rejected");
+            }
+            catch (IllegalStateException e)
+            {
+                isTrue("unexpected message: " + e.getMessage(), e.getMessage().indexOf(expectedMessages[i]) >= 0);
+            }
+        }
+
+        isEquals(32, PKCS12Util.validateKeyLength(BigInteger.valueOf(32)));
+        isEquals(1024, PKCS12Util.validateKeyLength(BigInteger.valueOf(1024)));
+    }
+
     private void checkIterationCountRejected(StringBuffer accepted, String expected, String label, byte[] pfx)
     {
         try
@@ -2481,6 +2524,7 @@ public class PKCS12StoreTest
         testPKCS12StoreFriendlyName();
         testIterationCount();
         testIterationCountDefaultLimit();
+        testPBMac1KeyLengthBound();
         testPKCS12Store();
         testGOSTStore();
         testChainCycle();
