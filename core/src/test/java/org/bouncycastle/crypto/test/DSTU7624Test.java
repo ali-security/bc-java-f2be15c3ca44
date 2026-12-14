@@ -97,6 +97,118 @@ public class DSTU7624Test
         CCMModeTests();
         XTSModeTests();
         GCMModeTests();
+        kccmKgcmNoUnverifiedPlaintextOnFailure();
+    }
+
+    private void kccmKgcmNoUnverifiedPlaintextOnFailure()
+        throws Exception
+    {
+        byte[] key = Hex.decode("000102030405060708090A0B0C0D0E0F");
+        byte[] iv = Hex.decode("101112131415161718191A1B1C1D1E1F");
+        byte[] plaintext = Hex.decode("303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F");
+
+        // KCCM: plaintext is recovered into the output before the MAC is checked, so a tag failure
+        // must not leave it there.
+        {
+            AEADParameters params = new AEADParameters(new KeyParameter(key), 128, iv);
+            KCCMBlockCipher ccm = new KCCMBlockCipher(new DSTU7624Engine(128));
+            ccm.init(true, params);
+            byte[] ct = new byte[ccm.getOutputSize(plaintext.length)];
+            ccm.doFinal(ct, ccm.processBytes(plaintext, 0, plaintext.length, ct, 0));
+
+            ct[ct.length - 1] ^= 0x01;  // corrupt the (masked) MAC
+
+            ccm.init(false, params);
+            byte[] out = new byte[ct.length];
+            Arrays.fill(out, (byte)0x55);
+            try
+            {
+                ccm.doFinal(out, ccm.processBytes(ct, 0, ct.length, out, 0));
+                fail("tampered KCCM ciphertext must not verify");
+            }
+            catch (InvalidCipherTextException e)
+            {
+                checkNoUnverifiedPlaintext("KCCM", out, plaintext.length);
+            }
+        }
+
+        // KCCM with a MAC shorter than the block size (the appended MAC is recovered separately
+        // from the data blocks).
+        {
+            byte[] key256 = Hex.decode("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
+            byte[] iv256 = Hex.decode("202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F");
+            byte[] plaintext256 = Hex.decode("404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F"
+                + "606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F");
+
+            AEADParameters params = new AEADParameters(new KeyParameter(key256), 128, iv256);
+            KCCMBlockCipher ccm = new KCCMBlockCipher(new DSTU7624Engine(256));
+            ccm.init(true, params);
+            byte[] ct = new byte[ccm.getOutputSize(plaintext256.length)];
+            ccm.doFinal(ct, ccm.processBytes(plaintext256, 0, plaintext256.length, ct, 0));
+
+            ct[ct.length - 1] ^= 0x01;  // corrupt the (masked) MAC
+
+            ccm.init(false, params);
+            byte[] out = new byte[ct.length];
+            Arrays.fill(out, (byte)0x55);
+            try
+            {
+                ccm.doFinal(out, ccm.processBytes(ct, 0, ct.length, out, 0));
+                fail("tampered KCCM (short MAC) ciphertext must not verify");
+            }
+            catch (InvalidCipherTextException e)
+            {
+                checkNoUnverifiedPlaintext("KCCM (short MAC)", out, out.length);
+            }
+
+            ct[ct.length - 1] ^= 0x01;  // restore: a valid ciphertext must still decrypt
+
+            ccm = new KCCMBlockCipher(new DSTU7624Engine(256));
+            ccm.init(false, params);
+            byte[] dec = new byte[ct.length];
+            int decLen = ccm.processBytes(ct, 0, ct.length, dec, 0);
+            decLen += ccm.doFinal(dec, decLen);
+            if (decLen != plaintext256.length
+                || !Arrays.areEqual(plaintext256, Arrays.copyOfRange(dec, 0, decLen)))
+            {
+                fail("KCCM (short MAC) failed to decrypt a valid ciphertext");
+            }
+        }
+
+        // KGCM
+        {
+            AEADParameters params = new AEADParameters(new KeyParameter(key), 128, iv);
+            KGCMBlockCipher gcm = new KGCMBlockCipher(new DSTU7624Engine(128));
+            gcm.init(true, params);
+            byte[] ct = new byte[gcm.getOutputSize(plaintext.length)];
+            gcm.doFinal(ct, gcm.processBytes(plaintext, 0, plaintext.length, ct, 0));
+
+            ct[ct.length - 1] ^= 0x01;  // corrupt the tag
+
+            gcm.init(false, params);
+            byte[] out = new byte[ct.length];
+            Arrays.fill(out, (byte)0x55);
+            try
+            {
+                gcm.doFinal(out, gcm.processBytes(ct, 0, ct.length, out, 0));
+                fail("tampered KGCM ciphertext must not verify");
+            }
+            catch (InvalidCipherTextException e)
+            {
+                checkNoUnverifiedPlaintext("KGCM", out, plaintext.length);
+            }
+        }
+    }
+
+    private void checkNoUnverifiedPlaintext(String name, byte[] out, int plaintextLen)
+    {
+        for (int i = 0; i != plaintextLen; i++)
+        {
+            if (out[i] != (byte)0x55)
+            {
+                fail(name + " left unverified plaintext in the output buffer on tag failure");
+            }
+        }
     }
 
     public static void main(
